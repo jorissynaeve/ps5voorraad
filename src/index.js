@@ -26,7 +26,7 @@ const cfg = {
   intervalSec: Math.max(60, num(process.env.CHECK_INTERVAL_SECONDS, 300)),
   requestDelayMs: Math.max(500, num(process.env.REQUEST_DELAY_MS, 1500)),
   ntfyServer: (process.env.NTFY_SERVER || 'https://ntfy.sh').replace(/\/+$/, ''),
-  ntfyTopic: process.env.NTFY_TOPIC || '',
+  ntfyTopic: (process.env.NTFY_TOPIC || '').trim(),
   ntfyToken: process.env.NTFY_TOKEN || '',
   include: process.env.WATCH_INCLUDE ? new RegExp(process.env.WATCH_INCLUDE, 'i') : null,
   exclude: process.env.WATCH_EXCLUDE ? new RegExp(process.env.WATCH_EXCLUDE, 'i') : null,
@@ -126,6 +126,7 @@ async function push({ title, message, priority = 3, tags = [], click }) {
     signal: AbortSignal.timeout(15000),
   });
   if (!res.ok) throw new Error(`ntfy gaf HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  log(`Push verstuurd naar ${cfg.ntfyServer} (HTTP ${res.status}, topic van ${cfg.ntfyTopic.length} tekens): ${title}`);
   return true;
 }
 
