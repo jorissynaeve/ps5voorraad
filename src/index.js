@@ -287,7 +287,7 @@ async function main() {
         await safePush({
           title: 'PS5-monitor gestart',
           message: `${r.total} producten in de gaten, ${avail} nu beschikbaar. Controle om de ${Math.round(cfg.intervalSec / 60)} min.`,
-          priority: 2,
+          priority: 4,
           tags: ['eyes'],
         });
         first = false;
