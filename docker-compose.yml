@@ -1,0 +1,26 @@
+services:
+  ps5voorraad:
+    build: .
+    image: ps5voorraad:latest
+    container_name: ps5voorraad
+    restart: unless-stopped
+    environment:
+      # Verplicht: geheim topic voor ntfy (komt in Jenkins uit credential 'ntfy-topic')
+      NTFY_TOPIC: ${NTFY_TOPIC:-}
+      # Optioneel
+      NTFY_SERVER: ${NTFY_SERVER:-https://ntfy.sh}
+      NTFY_TOKEN: ${NTFY_TOKEN:-}
+      CHECK_INTERVAL_SECONDS: ${CHECK_INTERVAL_SECONDS:-300}
+      WATCH_INCLUDE: ${WATCH_INCLUDE:-}
+      WATCH_EXCLUDE: ${WATCH_EXCLUDE:-}
+      EXTRA_PRODUCT_IDS: ${EXTRA_PRODUCT_IDS:-}
+    volumes:
+      - ps5voorraad-data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+
+volumes:
+  ps5voorraad-data:
