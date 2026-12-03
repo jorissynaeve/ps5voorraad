@@ -23,7 +23,11 @@ const list = (v) => (v || '').split(',').map((s) => s.trim()).filter(Boolean);
 const cfg = {
   shopUrl: process.env.SHOP_URL || 'https://www.playstation.com/nl-be/consoles/ps5/shop-all/',
   locale: process.env.LOCALE || 'nl-be',
-  intervalSec: Math.max(60, num(process.env.CHECK_INTERVAL_SECONDS, 300)),
+  // Pauze (sec) tussen twee rondes. 0 = doorlopend: een nieuwe ronde start meteen na de vorige.
+  intervalSec: Math.max(0, num(process.env.CHECK_INTERVAL_SECONDS, 0)),
+  minGapSec: 10, // nooit sneller dan dit tussen rondes (voorkomt een snelle lus bij fouten)
+  errorBackoffSec: 60, // wachttijd na een mislukte ronde
+  concurrency: Math.min(10, Math.max(1, num(process.env.CONCURRENCY, 3))), // parallelle workers
   requestDelayMs: Math.max(500, num(process.env.REQUEST_DELAY_MS, 1500)),
   ntfyServer: (process.env.NTFY_SERVER || 'https://ntfy.sh').replace(/\/+$/, ''),
   ntfyTopic: (process.env.NTFY_TOPIC || '').trim(),
@@ -190,7 +194,8 @@ async function checkAll(state, { notify }) {
   let ok = 0;
   let known = 0;
 
-  for (const p of products) {
+  const queue = [...products];
+  const checkOne = async (p) => {
     let r;
     try {
       const { html, url } = await get(state.products[p.id]?.url || pdpUrl(p.id));
@@ -200,7 +205,7 @@ async function checkAll(state, { notify }) {
     } catch (e) {
       log(`  ! ${p.name}: ${e.message}`);
       await sleep(cfg.requestDelayMs);
-      continue;
+      return;
     }
 
     const prev = state.products[p.id]?.status;
@@ -224,8 +229,15 @@ async function checkAll(state, { notify }) {
         click: r.url,
       });
     }
-    await sleep(cfg.requestDelayMs);
-  }
+    heartbeat();
+    await sleep(cfg.requestDelayMs); // pauze per worker
+  };
+
+  // Werk de lijst af met N workers tegelijk (JS is single-threaded, dus de state is veilig)
+  const worker = async () => {
+    for (let p; (p = queue.shift()); ) await checkOne(p);
+  };
+  await Promise.all(Array.from({ length: Math.min(cfg.concurrency, queue.length) }, worker));
 
   // Gezondheidscontrole: niets bruikbaars gelezen = waarschijnlijk geblokkeerd of pagina gewijzigd
   const healthy = products.length > 0 && known > 0;
@@ -270,7 +282,7 @@ async function main() {
     return;
   }
 
-  log(`Start. Interval ${cfg.intervalSec}s, ntfy: ${cfg.ntfyTopic ? `${cfg.ntfyServer}/<topic>` : 'NIET INGESTELD'}`);
+  log(`Start. ${cfg.intervalSec === 0 ? 'Doorlopend controleren' : `Pauze ${cfg.intervalSec}s tussen rondes`}, ntfy: ${cfg.ntfyTopic ? `${cfg.ntfyServer}/<topic>` : 'NIET INGESTELD'}`);
   if (!cfg.ntfyTopic) log('WAARSCHUWING: NTFY_TOPIC is leeg; er worden geen pushberichten gestuurd.');
 
   const state = loadState();
@@ -280,13 +292,15 @@ async function main() {
 
   while (!stopping) {
     log('Controle gestart');
+    let roundOk = false;
     try {
       const r = await checkAll(state, { notify: true });
+      roundOk = r.known > 0;
       if (first) {
         const avail = r.results.filter((x) => x.status === 'available').length;
         await safePush({
           title: 'PS5-monitor gestart',
-          message: `${r.total} producten in de gaten, ${avail} nu beschikbaar. Controle om de ${Math.round(cfg.intervalSec / 60)} min.`,
+          message: `${r.total} producten in de gaten, ${avail} nu beschikbaar. ${cfg.intervalSec === 0 ? 'Ik controleer doorlopend.' : `Controle om de ${Math.round(cfg.intervalSec / 60)} min.`}`,
           priority: 4,
           tags: ['eyes'],
         });
@@ -303,7 +317,9 @@ async function main() {
     saveState(state);
     heartbeat();
     const jitter = 1 + (Math.random() - 0.5) * 0.2; // ±10%
-    await sleep(cfg.intervalSec * 1000 * jitter);
+    let pauseSec = Math.max(cfg.minGapSec, cfg.intervalSec * jitter);
+    if (!roundOk) pauseSec = Math.max(pauseSec, cfg.errorBackoffSec);
+    await sleep(pauseSec * 1000);
   }
 }
 

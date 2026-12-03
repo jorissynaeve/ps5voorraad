@@ -1,6 +1,6 @@
 # ps5voorraad
 
-Controleert elke ±5 minuten of een PS5-console op PlayStation Direct (nl-be) weer **beschikbaar voor aankoop** is
+Controleert doorlopend (met 3 parallelle workers duurt een ronde ±30 seconden) of een PS5-console op PlayStation Direct (nl-be) weer **beschikbaar voor aankoop** is
 en stuurt dan een push-melding naar je Android-gsm via [ntfy](https://ntfy.sh).
 
 ## Hoe het werkt
@@ -28,7 +28,9 @@ en stuurt dan een push-melding naar je Android-gsm via [ntfy](https://ntfy.sh).
 | `NTFY_TOPIC` | – | **Verplicht** voor push |
 | `NTFY_SERVER` | `https://ntfy.sh` | Eigen ntfy-server mogelijk |
 | `NTFY_TOKEN` | – | Bearer token bij beveiligde server |
-| `CHECK_INTERVAL_SECONDS` | `300` | Min. 60. Niet te agressief: 20 pagina's per ronde |
+| `CHECK_INTERVAL_SECONDS` | `0` | Pauze tussen rondes. `0` = doorlopend (nieuwe ronde meteen na de vorige, min. 10 s; na een mislukte ronde 60 s). Zet bv. `300` voor om de 5 min |
+| `CONCURRENCY` | `3` | Aantal productpagina's tegelijk (max. 10). Meer = sneller, maar grotere kans dat PlayStation je tijdelijk afremt (HTTP 503) |
+| `REQUEST_DELAY_MS` | `1500` | Pauze per worker tussen twee requests |
 | `WATCH_INCLUDE` / `WATCH_EXCLUDE` | – | Regex op productnaam, bv. `WATCH_EXCLUDE=refurbished` of `WATCH_INCLUDE=Pro` |
 | `EXTRA_PRODUCT_IDS` | – | Komma-gescheiden product-id's (zie hieronder) |
 
